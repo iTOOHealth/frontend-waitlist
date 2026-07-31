@@ -1,18 +1,38 @@
-"use client"
-import Image from "next/image";
+"use client";
+
+import React from "react";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
+import Overview from "./components/Overview";
+import Features from "./components/Features";
+import WaitlistSteps from "./components/WaitlistSteps";
+import FooterCTA from "./components/FooterCTA";
 import FadeIn from "./components/animations";
 
 export default function Home() {
   return (
-    <div className="">
+    <main className="min-h-screen bg-white selection:bg-teal-500 selection:text-white">
+      <Navbar />
+      
       <FadeIn>
-        <Navbar/>
+        <Hero />
       </FadeIn>
+
       <FadeIn>
-        <Hero/>
+        <Overview />
       </FadeIn>
-    </div>
+
+      <FadeIn>
+        <Features />
+      </FadeIn>
+
+      <FadeIn>
+        <WaitlistSteps />
+      </FadeIn>
+
+      <FadeIn>
+        <FooterCTA />
+      </FadeIn>
+    </main>
   );
 }
