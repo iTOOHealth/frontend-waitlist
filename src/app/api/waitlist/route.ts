@@ -4,6 +4,8 @@ import { waitlist } from '@/db/schema';
 import { eq, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 
+import { sendWelcomeEmail } from '@/app/lib/email';
+
 // Helper to generate unique 6-character referral code
 function generateReferralCode(): string {
   return crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -101,6 +103,19 @@ export async function POST(request: Request) {
       .from(waitlist);
     
     const position = Number(totalResult[0]?.count || 1);
+
+      try{
+        const res = await sendWelcomeEmail({
+          name: newUser.name,
+          email: newUser.email,
+          position,
+          referralCode:newUser.referralCode
+        });
+
+        return res;
+      } catch (err) {
+        console.error('Request Failed', err);
+      }
 
     return NextResponse.json({
       success: true,
