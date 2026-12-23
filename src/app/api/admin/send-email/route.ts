@@ -14,6 +14,15 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function getRequestOrigin(request: Request): string {
+  const originHeader = request.headers.get('origin');
+  if (originHeader) return originHeader.replace(/\/$/, '');
+  const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const proto = request.headers.get('x-forwarded-proto') || (host?.startsWith('localhost') ? 'http' : 'https');
+  if (host) return `${proto}://${host}`;
+  return '';
+}
+
 export async function POST(request: Request) {
   try {
     if (!isAuthorized(request)) {
@@ -23,6 +32,7 @@ export async function POST(request: Request) {
       );
     }
 
+    const requestOrigin = getRequestOrigin(request);
     const body = await request.json();
     const { id, sendAll } = body as { id?: number; sendAll?: boolean };
 
@@ -53,6 +63,7 @@ export async function POST(request: Request) {
         email: user.email,
         position,
         referralCode: user.referralCode,
+        origin: requestOrigin,
       });
 
       if (!result.success) {
@@ -91,6 +102,7 @@ export async function POST(request: Request) {
             email: user.email,
             position,
             referralCode: user.referralCode,
+            origin: requestOrigin,
           });
 
           if (result.success) {

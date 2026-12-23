@@ -451,23 +451,44 @@ export default function AdminDashboard() {
     <main className="min-h-screen bg-[#040E14] text-white font-sans pb-16">
       {/* Admin Navigation Bar */}
       <header className="bg-[#061A23] border-b border-teal-950 sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-2 text-white font-extrabold text-2xl tracking-tight">
-              <span className="bg-[#0F766E] text-white px-2 py-0.5 rounded text-lg font-black">i</span>
-              <span className="font-serif">TOO</span>
-            </Link>
-            <span className="text-xs bg-teal-950 text-teal-300 border border-teal-800/60 px-2.5 py-1 rounded-full font-mono font-semibold flex items-center gap-1.5">
-              <FiDatabase className="text-teal-400" />
-              <span className="hidden sm:inline">Neon Postgres DB</span>
-            </span>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-0 sm:h-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center justify-between sm:justify-start gap-3">
+            <div className="flex items-center gap-3">
+              <Link href="/" className="flex items-center gap-2 text-white font-extrabold text-2xl tracking-tight">
+                <span className="bg-[#0F766E] text-white px-2 py-0.5 rounded text-lg font-black">i</span>
+                <span className="font-serif">TOO</span>
+              </Link>
+              <span className="text-xs bg-teal-950 text-teal-300 border border-teal-800/60 px-2.5 py-1 rounded-full font-mono font-semibold flex items-center gap-1.5">
+                <FiDatabase className="text-teal-400" />
+                <span className="hidden sm:inline">Neon Postgres DB</span>
+              </span>
+            </div>
+
+            {/* Compact mobile utility buttons */}
+            <div className="flex sm:hidden items-center gap-2">
+              <button
+                onClick={() => fetchAllData(authenticatedKey)}
+                disabled={loading}
+                className="bg-teal-950 hover:bg-teal-900 border border-teal-800 text-teal-200 p-2 rounded-xl transition-colors cursor-pointer"
+                title="Refresh database records"
+              >
+                <FiRefreshCw className={loading ? 'animate-spin' : ''} size={16} />
+              </button>
+              <button
+                onClick={handleLogout}
+                className="bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800/50 text-rose-200 p-2 rounded-xl transition-colors cursor-pointer"
+                title="Log out of admin session"
+              >
+                <FiLogOut size={16} />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
             <button
               onClick={() => fetchAllData(authenticatedKey)}
               disabled={loading}
-              className="bg-teal-950 hover:bg-teal-900 border border-teal-800 text-teal-200 p-2.5 rounded-xl transition-colors cursor-pointer"
+              className="hidden sm:inline-flex bg-teal-950 hover:bg-teal-900 border border-teal-800 text-teal-200 p-2.5 rounded-xl transition-colors cursor-pointer"
               title="Refresh database records"
             >
               <FiRefreshCw className={loading ? 'animate-spin' : ''} size={18} />
@@ -479,10 +500,11 @@ export default function AdminDashboard() {
                 exporting ||
                 (activeTab === 'waitlist' ? entries.length === 0 : triviaEntries.length === 0)
               }
-              className="bg-[#0F766E] hover:bg-teal-600 active:bg-teal-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
+              className="flex-1 sm:flex-none justify-center bg-[#0F766E] hover:bg-teal-600 active:bg-teal-700 text-white font-bold px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
             >
-              <FiDownload size={16} />
-              <span>
+              <FiDownload size={15} />
+              <span className="sm:hidden">{exporting ? 'Exporting...' : 'Export CSV'}</span>
+              <span className="hidden sm:inline">
                 {exporting
                   ? 'Exporting...'
                   : activeTab === 'trivia'
@@ -495,21 +517,21 @@ export default function AdminDashboard() {
               <button
                 onClick={handleBulkSendEmail}
                 disabled={bulkSending || entries.length === 0}
-                className="bg-[#c41e3a] hover:bg-rose-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
+                className="flex-1 sm:flex-none justify-center bg-[#c41e3a] hover:bg-rose-700 text-white font-bold px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
                 title="Send the Christmas email to all waitlist members"
               >
-                <FiSend className={bulkSending ? 'animate-pulse' : ''} size={15} />
-                <span>{bulkSending ? 'Sending All...' : `Bulk Send (${entries.length})`}</span>
+                <FiSend className={bulkSending ? 'animate-pulse' : ''} size={14} />
+                <span>{bulkSending ? 'Sending...' : `Bulk Send (${entries.length})`}</span>
               </button>
             )}
 
             <button
               onClick={handleLogout}
-              className="bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800/50 text-rose-200 px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800/50 text-rose-200 px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5 transition-colors cursor-pointer"
               title="Log out of admin session"
             >
               <FiLogOut />
-              <span className="hidden sm:inline">Logout</span>
+              <span>Logout</span>
             </button>
           </div>
         </div>
@@ -536,32 +558,34 @@ export default function AdminDashboard() {
         )}
 
         {/* Tab Switcher */}
-        <div className="inline-flex rounded-2xl bg-[#061A23] border border-teal-900/70 p-1.5 gap-1">
+        <div className="flex sm:inline-flex w-full sm:w-auto rounded-2xl bg-[#061A23] border border-teal-900/70 p-1.5 gap-1">
           <button
             onClick={() => setActiveTab('waitlist')}
-            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            className={`flex-1 sm:flex-none justify-center px-3 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5 sm:gap-2 ${
               activeTab === 'waitlist'
                 ? 'bg-[#0F766E] text-white shadow'
                 : 'text-teal-300 hover:text-white'
             }`}
           >
-            <FiUsers size={16} />
-            <span>Waitlist Signups</span>
-            <span className="text-xs font-mono bg-black/25 px-2 py-0.5 rounded-full">
+            <FiUsers size={15} />
+            <span className="sm:hidden">Waitlist</span>
+            <span className="hidden sm:inline">Waitlist Signups</span>
+            <span className="text-[11px] font-mono bg-black/25 px-2 py-0.5 rounded-full">
               {stats.total}
             </span>
           </button>
           <button
             onClick={() => setActiveTab('trivia')}
-            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            className={`flex-1 sm:flex-none justify-center px-3 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5 sm:gap-2 ${
               activeTab === 'trivia'
                 ? 'bg-[#c41e3a] text-white shadow'
                 : 'text-teal-300 hover:text-white'
             }`}
           >
             <span>🎄</span>
-            <span>Trivia Responses</span>
-            <span className="text-xs font-mono bg-black/25 px-2 py-0.5 rounded-full">
+            <span className="sm:hidden">Trivia</span>
+            <span className="hidden sm:inline">Trivia Responses</span>
+            <span className="text-[11px] font-mono bg-black/25 px-2 py-0.5 rounded-full">
               {triviaStats.total}
             </span>
           </button>
@@ -569,76 +593,76 @@ export default function AdminDashboard() {
 
         {/* Summary Cards */}
         {activeTab === 'waitlist' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6">
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-4 sm:p-6 flex items-center justify-between shadow-sm">
               <div className="space-y-1">
-                <p className="text-xs uppercase tracking-wider text-teal-400 font-semibold">Total Waitlist Signups</p>
-                <p className="text-4xl font-extrabold font-mono text-white">{stats.total}</p>
+                <p className="text-[11px] sm:text-xs uppercase tracking-wider text-teal-400 font-semibold">Total Waitlist Signups</p>
+                <p className="text-3xl sm:text-4xl font-extrabold font-mono text-white">{stats.total}</p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-teal-950 border border-teal-800/80 flex items-center justify-center text-teal-300">
-                <FiUsers size={24} />
-              </div>
-            </div>
-
-            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
-              <div className="space-y-1">
-                <p className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Registered Today</p>
-                <p className="text-4xl font-extrabold font-mono text-emerald-300">+{stats.todayCount}</p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-emerald-950/80 border border-emerald-800/80 flex items-center justify-center text-emerald-300">
-                <FiUserPlus size={24} />
-              </div>
-            </div>
-
-            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
-              <div className="space-y-1">
-                <p className="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Referral Invites</p>
-                <p className="text-4xl font-extrabold font-mono text-cyan-300">{stats.referredCount}</p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-cyan-950/80 border border-cyan-800/80 flex items-center justify-center text-cyan-300">
-                <FiShare2 size={24} />
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
-              <div className="space-y-1">
-                <p className="text-xs uppercase tracking-wider text-rose-300 font-semibold">Total Players</p>
-                <p className="text-4xl font-extrabold font-mono text-white">{triviaStats.total}</p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-rose-950/60 border border-rose-800/60 flex items-center justify-center text-rose-300">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-teal-950 border border-teal-800/80 flex items-center justify-center text-teal-300">
                 <FiUsers size={22} />
               </div>
             </div>
 
-            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-4 sm:p-6 flex items-center justify-between shadow-sm">
               <div className="space-y-1">
-                <p className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Played Today</p>
-                <p className="text-4xl font-extrabold font-mono text-emerald-300">+{triviaStats.todayCount}</p>
+                <p className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-400 font-semibold">Registered Today</p>
+                <p className="text-3xl sm:text-4xl font-extrabold font-mono text-emerald-300">+{stats.todayCount}</p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-emerald-950/80 border border-emerald-800/80 flex items-center justify-center text-emerald-300">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-emerald-950/80 border border-emerald-800/80 flex items-center justify-center text-emerald-300">
                 <FiUserPlus size={22} />
               </div>
             </div>
 
-            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-4 sm:p-6 flex items-center justify-between shadow-sm">
               <div className="space-y-1">
-                <p className="text-xs uppercase tracking-wider text-amber-300 font-semibold">Avg Round 1 Score</p>
-                <p className="text-4xl font-extrabold font-mono text-amber-300">{triviaStats.avgScore}<span className="text-lg text-amber-200/70">/2</span></p>
+                <p className="text-[11px] sm:text-xs uppercase tracking-wider text-cyan-400 font-semibold">Referral Invites</p>
+                <p className="text-3xl sm:text-4xl font-extrabold font-mono text-cyan-300">{stats.referredCount}</p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-amber-950/50 border border-amber-800/60 flex items-center justify-center text-amber-300">
-                <FiAward size={22} />
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-cyan-950/80 border border-cyan-800/80 flex items-center justify-center text-cyan-300">
+                <FiShare2 size={22} />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-4 sm:p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-[10px] sm:text-xs uppercase tracking-wider text-rose-300 font-semibold">Players</p>
+                <p className="text-2xl sm:text-4xl font-extrabold font-mono text-white">{triviaStats.total}</p>
+              </div>
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-rose-950/60 border border-rose-800/60 flex items-center justify-center text-rose-300">
+                <FiUsers size={18} />
               </div>
             </div>
 
-            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-4 sm:p-6 flex items-center justify-between shadow-sm">
               <div className="space-y-1">
-                <p className="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Linked to Waitlist</p>
-                <p className="text-4xl font-extrabold font-mono text-cyan-300">{triviaStats.linkedCount}</p>
+                <p className="text-[10px] sm:text-xs uppercase tracking-wider text-emerald-400 font-semibold">Today</p>
+                <p className="text-2xl sm:text-4xl font-extrabold font-mono text-emerald-300">+{triviaStats.todayCount}</p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-cyan-950/80 border border-cyan-800/80 flex items-center justify-center text-cyan-300">
-                <FiLink size={22} />
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-emerald-950/80 border border-emerald-800/80 flex items-center justify-center text-emerald-300">
+                <FiUserPlus size={18} />
+              </div>
+            </div>
+
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-4 sm:p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-[10px] sm:text-xs uppercase tracking-wider text-amber-300 font-semibold">Avg Score</p>
+                <p className="text-2xl sm:text-4xl font-extrabold font-mono text-amber-300">{triviaStats.avgScore}<span className="text-sm sm:text-lg text-amber-200/70">/2</span></p>
+              </div>
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-amber-950/50 border border-amber-800/60 flex items-center justify-center text-amber-300">
+                <FiAward size={18} />
+              </div>
+            </div>
+
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-4 sm:p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-[10px] sm:text-xs uppercase tracking-wider text-cyan-400 font-semibold">Linked</p>
+                <p className="text-2xl sm:text-4xl font-extrabold font-mono text-cyan-300">{triviaStats.linkedCount}</p>
+              </div>
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-cyan-950/80 border border-cyan-800/80 flex items-center justify-center text-cyan-300">
+                <FiLink size={18} />
               </div>
             </div>
           </div>
@@ -677,8 +701,183 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Data Table */}
-          <div className="overflow-x-auto">
+          {/* Data Table (Desktop) & Card List (Mobile) */}
+          <div className="md:hidden divide-y divide-teal-950/80">
+            {activeTab === 'waitlist' ? (
+              paginatedWaitlist.length === 0 ? (
+                <div className="py-12 px-4 text-center text-teal-400 text-sm">
+                  {loading ? 'Loading records...' : 'No matching waitlist records found.'}
+                </div>
+              ) : (
+                paginatedWaitlist.map((item) => {
+                  const globalRank = entries.length - entries.findIndex((e) => e.id === item.id);
+                  const dateFormatted = new Date(item.createdAt).toLocaleString();
+                  const isSending = sendingId === item.id;
+                  const isSent = sentIds.includes(item.id);
+                  const isDeleting = deletingId === item.id;
+                  return (
+                    <div key={item.id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs text-teal-400 font-bold">
+                              #{globalRank > 0 ? globalRank : item.id}
+                            </span>
+                            <span className="font-semibold text-white truncate">{item.name}</span>
+                          </div>
+                          <button
+                            onClick={() => copyToClipboard(item.email, `m-email-${item.id}`)}
+                            className="mt-0.5 flex items-center gap-1.5 text-xs font-mono text-teal-200 break-all text-left cursor-pointer"
+                          >
+                            <span>{item.email}</span>
+                            {copiedId === `m-email-${item.id}` ? (
+                              <FiCheck className="text-emerald-400 shrink-0" size={12} />
+                            ) : (
+                              <FiCopy className="text-teal-400 shrink-0" size={12} />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="bg-teal-950 border border-teal-800 text-teal-200 font-mono px-2 py-0.5 rounded">
+                          Ref: {item.referralCode}
+                        </span>
+                        {item.referredBy ? (
+                          <span className="bg-cyan-950/80 border border-cyan-800 text-cyan-200 font-mono px-2 py-0.5 rounded">
+                            By: {item.referredBy}
+                          </span>
+                        ) : (
+                          <span className="text-teal-500 italic">Direct</span>
+                        )}
+                        <span className="text-teal-300/70 ml-auto">{dateFormatted}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          onClick={() => handleSendSingleEmail(item)}
+                          disabled={isSending || bulkSending}
+                          className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                            isSent
+                              ? 'bg-emerald-950/80 border-emerald-700 text-emerald-300'
+                              : 'bg-teal-950 hover:bg-teal-800 border-teal-700 text-teal-200'
+                          }`}
+                        >
+                          {isSending ? (
+                            <FiRefreshCw className="animate-spin" size={13} />
+                          ) : isSent ? (
+                            <FiCheck size={13} />
+                          ) : (
+                            <FiMail size={13} />
+                          )}
+                          <span>{isSending ? 'Sending...' : isSent ? 'Sent' : 'Send Email'}</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteWaitlist(item)}
+                          disabled={isDeleting || bulkSending}
+                          className="inline-flex items-center justify-center px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-800 border border-rose-800/60 text-rose-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50 text-xs font-semibold gap-1.5"
+                        >
+                          {isDeleting ? (
+                            <FiRefreshCw className="animate-spin" size={13} />
+                          ) : (
+                            <FiTrash2 size={13} />
+                          )}
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )
+            ) : paginatedTrivia.length === 0 ? (
+              <div className="py-12 px-4 text-center text-teal-400 text-sm">
+                {loading ? 'Loading trivia responses...' : 'No trivia responses yet.'}
+              </div>
+            ) : (
+              paginatedTrivia.map((item) => {
+                const dateFormatted = new Date(item.createdAt).toLocaleString();
+                const isDeleting = deletingId === item.id;
+                return (
+                  <div key={item.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white truncate">
+                          {item.playerName || 'Anonymous'}
+                        </div>
+                        {item.playerEmail && (
+                          <div className="text-[11px] font-mono text-teal-300 break-all">
+                            {item.playerEmail}
+                          </div>
+                        )}
+                        {item.referralCode && (
+                          <span className="mt-1 inline-block bg-teal-950 border border-teal-800 text-teal-200 font-mono px-1.5 py-0.5 rounded text-[10px]">
+                            {item.referralCode}
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`shrink-0 inline-block font-mono font-bold px-2.5 py-1 rounded-full text-xs border ${
+                          item.r1Score === 2
+                            ? 'bg-emerald-950/80 border-emerald-700 text-emerald-300'
+                            : 'bg-amber-950/60 border-amber-700 text-amber-300'
+                        }`}
+                      >
+                        {item.r1Score}/2
+                      </span>
+                    </div>
+
+                    <div className="space-y-2 text-xs bg-teal-950/40 border border-teal-900/60 rounded-xl p-3">
+                      <div>
+                        <span className="text-teal-400 font-semibold">R1:</span>{' '}
+                        <span className="text-slate-200">
+                          Q1: {item.r1q1Answer} · Q2: {item.r1q2Answer}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-teal-400 font-semibold block">Challenge</span>
+                        <span className="text-slate-200">{item.r2q1Challenge}</span>
+                      </div>
+                      <div>
+                        <span className="text-teal-400 font-semibold block">Typical Action</span>
+                        <span className="text-slate-200">{item.r2q2Action}</span>
+                        {item.r2q2Other && (
+                          <div className="text-amber-200 italic mt-0.5">
+                            &ldquo;{item.r2q2Other}&rdquo;
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <span className="text-teal-400 font-semibold block">Most Valuable</span>
+                        <span className="text-slate-200">{item.r2q3Value}</span>
+                      </div>
+                      <div>
+                        <span className="text-teal-400 font-semibold block">Hesitation</span>
+                        <span className="text-slate-200">{item.r2q4Hesitation}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] text-teal-300/70">{dateFormatted}</span>
+                      <button
+                        onClick={() => handleDeleteTrivia(item)}
+                        disabled={isDeleting}
+                        className="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-800 border border-rose-800/60 text-rose-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50 text-xs font-semibold gap-1.5"
+                      >
+                        {isDeleting ? (
+                          <FiRefreshCw className="animate-spin" size={13} />
+                        ) : (
+                          <FiTrash2 size={13} />
+                        )}
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             {activeTab === 'waitlist' ? (
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
