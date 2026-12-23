@@ -109,7 +109,8 @@ export async function POST(request: Request) {
           name: newUser.name,
           email: newUser.email,
           position,
-          referralCode:newUser.referralCode
+          referralCode:newUser.referralCode,
+          origin: request.headers.get('origin') || undefined
         });
 
         if (!res.success) console.error(res.error);

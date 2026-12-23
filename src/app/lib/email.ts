@@ -34,11 +34,13 @@ export const sendWelcomeEmail = async ({
   email,
   position,
   referralCode,
+  origin,
 }: {
   name: string;
   email: string;
   position: number;
   referralCode: string;
+  origin?: string;
 }): Promise<{ success: boolean; id?: string; error?: string }> => {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const fromEmail = process.env.RESEND_FROM_EMAIL?.trim();
@@ -49,15 +51,24 @@ export const sendWelcomeEmail = async ({
 
   const safeName = escapeHtml(name);
   const safeCode = escapeHtml(referralCode);
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || '';
-  const bannerAttachment = siteUrl ? null : getBannerAttachment();
-  const bannerSrc = siteUrl
-    ? `${siteUrl}/images/christmas-banner.gif`
-    : bannerAttachment
-      ? 'cid:christmas-banner'
-      : '';
 
-  const baseUrl = siteUrl || 'http://localhost:3000';
+  const rawSiteUrl =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    process.env.URL?.trim() ||
+    process.env.DEPLOY_PRIME_URL?.trim() ||
+    origin?.trim() ||
+    '';
+  const baseUrl = (rawSiteUrl || 'http://localhost:3000').replace(/\/$/, '');
+  const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(baseUrl);
+
+  // Only load hosted banner URL on a public domain; inline CID works everywhere including local tests
+  const bannerAttachment = isLocalhost ? getBannerAttachment() : null;
+  const bannerSrc = isLocalhost
+    ? bannerAttachment
+      ? 'cid:christmas-banner'
+      : ''
+    : `${baseUrl}/images/christmas-banner.gif`;
+
   const triviaUrl = `${baseUrl}/trivia?ref=${encodeURIComponent(referralCode)}`;
 
   const { data, error } = await resend.emails.send({
