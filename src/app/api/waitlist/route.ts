@@ -112,7 +112,7 @@ export async function POST(request: Request) {
           referralCode:newUser.referralCode
         });
 
-        return res;
+        if (!res.success) console.error(res.error);
       } catch (err) {
         console.error('Request Failed', err);
       }
