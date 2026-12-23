@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   FiLock,
   FiKey,
@@ -20,7 +20,12 @@ import {
   FiCopy,
   FiCheck,
   FiDatabase,
-  FiAlertCircle
+  FiAlertCircle,
+  FiAward,
+  FiLink,
+  FiTrash2,
+  FiMail,
+  FiSend,
 } from 'react-icons/fi';
 
 interface WaitlistEntry {
@@ -38,29 +43,70 @@ interface Stats {
   referredCount: number;
 }
 
+interface TriviaEntry {
+  id: number;
+  referralCode: string | null;
+  playerName: string | null;
+  playerEmail: string | null;
+  r1q1Answer: string;
+  r1q2Answer: string;
+  r1Score: number;
+  r2q1Challenge: string;
+  r2q2Action: string;
+  r2q2Other: string | null;
+  r2q3Value: string;
+  r2q4Hesitation: string;
+  createdAt: string;
+}
+
+interface TriviaStats {
+  total: number;
+  todayCount: number;
+  linkedCount: number;
+  avgScore: number;
+}
+
+type AdminTab = 'waitlist' | 'trivia';
+
 export default function AdminDashboard() {
   const [passkey, setPasskey] = useState('');
   const [authenticatedKey, setAuthenticatedKey] = useState<string | null>(null);
   const [authError, setAuthError] = useState('');
-  
+  const [activeTab, setActiveTab] = useState<AdminTab>('waitlist');
+
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
   const [stats, setStats] = useState<Stats>({ total: 0, todayCount: 0, referredCount: 0 });
+  const [triviaEntries, setTriviaEntries] = useState<TriviaEntry[]>([]);
+  const [triviaStats, setTriviaStats] = useState<TriviaStats>({
+    total: 0,
+    todayCount: 0,
+    linkedCount: 0,
+    avgScore: 0,
+  });
+
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sendingId, setSendingId] = useState<number | null>(null);
+  const [sentIds, setSentIds] = useState<number[]>([]);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [bulkSending, setBulkSending] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // Search & Pagination States
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Auto-login from sessionStorage if passkey was already verified
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const storedKey = sessionStorage.getItem('itoo_admin_key');
       if (storedKey) {
         setAuthenticatedKey(storedKey);
-        fetchWaitlistData(storedKey);
+        fetchAllData(storedKey);
       }
     }
   }, []);
@@ -71,10 +117,8 @@ export default function AdminDashboard() {
       setAuthError('Please enter the Admin Secret Key.');
       return;
     }
-
     setAuthError('');
-    const key = passkey.trim();
-    fetchWaitlistData(key, true);
+    fetchAllData(passkey.trim(), true);
   };
 
   const handleLogout = () => {
@@ -83,20 +127,22 @@ export default function AdminDashboard() {
     }
     setAuthenticatedKey(null);
     setEntries([]);
+    setTriviaEntries([]);
     setPasskey('');
   };
 
-  const fetchWaitlistData = async (key: string, isInitialLogin = false) => {
+  const fetchAllData = async (key: string, isInitialLogin = false) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/waitlist', {
-        headers: { 'x-admin-key': key },
-      });
+      const [waitlistRes, triviaRes] = await Promise.all([
+        fetch('/api/admin/waitlist', { headers: { 'x-admin-key': key } }),
+        fetch('/api/admin/trivia', { headers: { 'x-admin-key': key } }),
+      ]);
 
-      const data = await res.json();
+      const waitlistData = await waitlistRes.json();
 
-      if (!res.ok || !data.success) {
-        setAuthError(data.error || 'Authentication failed. Invalid secret key.');
+      if (!waitlistRes.ok || !waitlistData.success) {
+        setAuthError(waitlistData.error || 'Authentication failed. Invalid secret key.');
         if (isInitialLogin) setAuthenticatedKey(null);
         setLoading(false);
         return;
@@ -107,10 +153,20 @@ export default function AdminDashboard() {
         sessionStorage.setItem('itoo_admin_key', key);
       }
 
-      setEntries(data.entries || []);
-      setStats(data.stats || { total: 0, todayCount: 0, referredCount: 0 });
-      setLoading(false);
+      setEntries(waitlistData.entries || []);
+      setStats(waitlistData.stats || { total: 0, todayCount: 0, referredCount: 0 });
 
+      if (triviaRes.ok) {
+        const triviaData = await triviaRes.json();
+        if (triviaData.success) {
+          setTriviaEntries(triviaData.entries || []);
+          setTriviaStats(
+            triviaData.stats || { total: 0, todayCount: 0, linkedCount: 0, avgScore: 0 }
+          );
+        }
+      }
+
+      setLoading(false);
     } catch (err) {
       console.error('Failed to load admin data:', err);
       setAuthError('Network error connecting to database.');
@@ -122,7 +178,12 @@ export default function AdminDashboard() {
     if (!authenticatedKey) return;
     setExporting(true);
     try {
-      const res = await fetch(`/api/admin/export-csv?key=${encodeURIComponent(authenticatedKey)}`);
+      const isTrivia = activeTab === 'trivia';
+      const endpoint = isTrivia
+        ? `/api/admin/export-trivia-csv?key=${encodeURIComponent(authenticatedKey)}`
+        : `/api/admin/export-csv?key=${encodeURIComponent(authenticatedKey)}`;
+
+      const res = await fetch(endpoint);
       if (!res.ok) {
         alert('Failed to generate CSV export.');
         setExporting(false);
@@ -133,7 +194,10 @@ export default function AdminDashboard() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `itoo_waitlist_export_${new Date().toISOString().slice(0, 10)}.csv`;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.download = isTrivia
+        ? `itoo_trivia_responses_${dateStr}.csv`
+        : `itoo_waitlist_export_${dateStr}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -152,8 +216,127 @@ export default function AdminDashboard() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Filtered & Paginated Entries computation
-  const filteredEntries = useMemo(() => {
+  const handleDeleteWaitlist = async (item: WaitlistEntry) => {
+    if (!authenticatedKey) return;
+    const confirmed = window.confirm(
+      `Delete waitlist signup for "${item.name}" (${item.email})? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(item.id);
+    setStatusBanner(null);
+    try {
+      const res = await fetch(`/api/admin/waitlist?id=${item.id}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-key': authenticatedKey },
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setStatusBanner({ type: 'error', message: data.error || 'Failed to delete entry.' });
+      } else {
+        setStatusBanner({ type: 'success', message: `Deleted ${item.email} from waitlist.` });
+        await fetchAllData(authenticatedKey);
+      }
+    } catch {
+      setStatusBanner({ type: 'error', message: 'Network error while deleting entry.' });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleDeleteTrivia = async (item: TriviaEntry) => {
+    if (!authenticatedKey) return;
+    const label = item.playerName || 'Anonymous';
+    const confirmed = window.confirm(
+      `Delete trivia response #${item.id} (${label})? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(item.id);
+    setStatusBanner(null);
+    try {
+      const res = await fetch(`/api/admin/trivia?id=${item.id}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-key': authenticatedKey },
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setStatusBanner({ type: 'error', message: data.error || 'Failed to delete trivia response.' });
+      } else {
+        setStatusBanner({ type: 'success', message: `Deleted trivia response #${item.id}.` });
+        await fetchAllData(authenticatedKey);
+      }
+    } catch {
+      setStatusBanner({ type: 'error', message: 'Network error while deleting trivia response.' });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleSendSingleEmail = async (item: WaitlistEntry) => {
+    if (!authenticatedKey) return;
+    setSendingId(item.id);
+    setStatusBanner(null);
+    try {
+      const res = await fetch('/api/admin/send-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': authenticatedKey,
+        },
+        body: JSON.stringify({ id: item.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setStatusBanner({ type: 'error', message: data.error || `Failed to send email to ${item.email}.` });
+      } else {
+        setSentIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+        setStatusBanner({ type: 'success', message: `Christmas email sent to ${item.email}!` });
+      }
+    } catch {
+      setStatusBanner({ type: 'error', message: `Network error sending email to ${item.email}.` });
+    } finally {
+      setSendingId(null);
+    }
+  };
+
+  const handleBulkSendEmail = async () => {
+    if (!authenticatedKey || entries.length === 0) return;
+    const confirmed = window.confirm(
+      `🎄 Send the Christmas email to ALL ${entries.length} waitlist member(s)?\n\nPlease double-check that you deleted any test emails first.`
+    );
+    if (!confirmed) return;
+
+    setBulkSending(true);
+    setStatusBanner(null);
+    try {
+      const res = await fetch('/api/admin/send-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': authenticatedKey,
+        },
+        body: JSON.stringify({ sendAll: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setStatusBanner({ type: 'error', message: data.error || 'Bulk email send failed.' });
+      } else {
+        const failedText =
+          data.failed > 0 ? ` (${data.failed} failed — check server logs)` : '';
+        setStatusBanner({
+          type: data.failed > 0 ? 'error' : 'success',
+          message: `🎄 Bulk send complete: ${data.sent} / ${data.total} emails sent!${failedText}`,
+        });
+      }
+    } catch {
+      setStatusBanner({ type: 'error', message: 'Network error during bulk email send.' });
+    } finally {
+      setBulkSending(false);
+    }
+  };
+
+  const filteredWaitlist = useMemo(() => {
     if (!searchQuery.trim()) return entries;
     const query = searchQuery.toLowerCase().trim();
     return entries.filter(
@@ -165,46 +348,62 @@ export default function AdminDashboard() {
     );
   }, [entries, searchQuery]);
 
-  // Reset pagination when search query changes
+  const filteredTrivia = useMemo(() => {
+    if (!searchQuery.trim()) return triviaEntries;
+    const query = searchQuery.toLowerCase().trim();
+    return triviaEntries.filter(
+      (item) =>
+        (item.playerName && item.playerName.toLowerCase().includes(query)) ||
+        (item.playerEmail && item.playerEmail.toLowerCase().includes(query)) ||
+        (item.referralCode && item.referralCode.toLowerCase().includes(query)) ||
+        item.r2q1Challenge.toLowerCase().includes(query) ||
+        item.r2q2Action.toLowerCase().includes(query) ||
+        (item.r2q2Other && item.r2q2Other.toLowerCase().includes(query)) ||
+        item.r2q3Value.toLowerCase().includes(query) ||
+        item.r2q4Hesitation.toLowerCase().includes(query)
+    );
+  }, [triviaEntries, searchQuery]);
+
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, pageSize]);
+  }, [searchQuery, pageSize, activeTab]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredEntries.length / pageSize));
-  const paginatedEntries = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredEntries.slice(start, start + pageSize);
-  }, [filteredEntries, currentPage, pageSize]);
+  const activeListLength =
+    activeTab === 'waitlist' ? filteredWaitlist.length : filteredTrivia.length;
+  const totalPages = Math.max(1, Math.ceil(activeListLength / pageSize));
+  const paginatedWaitlist = filteredWaitlist.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+  const paginatedTrivia = filteredTrivia.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
-  // Lock Screen view when unauthenticated
+  // Login Gate
   if (!authenticatedKey) {
     return (
-      <main className="min-h-screen bg-gradient-to-b from-[#0F766E] via-[#0E6C65] to-[#040E14] flex items-center justify-center p-4">
+      <main className="min-h-screen bg-[#0F766E] text-white flex items-center justify-center p-4">
         <motion.div
-          initial={{ opacity: 0, scale: 0.9, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: "easeOut" }}
-          className="w-full max-w-md bg-white/10 backdrop-blur-xl border border-teal-300/30 rounded-3xl p-8 shadow-2xl text-white text-center space-y-6"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-md bg-teal-900/60 backdrop-blur-xl border border-teal-400/30 rounded-3xl p-8 shadow-2xl space-y-6"
         >
-          <div className="w-16 h-16 bg-teal-400/20 border border-teal-300/40 rounded-full flex items-center justify-center mx-auto text-teal-300">
-            <FiLock size={32} />
-          </div>
-
-          <div className="space-y-2">
-            <h1 className="text-3xl font-extrabold font-serif">iTOO Admin Portal</h1>
-            <p className="text-xs text-teal-100/80">
-              Enter your Admin Secret Key to access the live waitlist database & CSV export route.
+          <div className="text-center space-y-2">
+            <div className="w-14 h-14 rounded-2xl bg-teal-800/80 border border-teal-400/40 flex items-center justify-center mx-auto text-teal-200">
+              <FiLock size={26} />
+            </div>
+            <h1 className="text-2xl font-extrabold tracking-tight">iTOO Admin Console</h1>
+            <p className="text-xs text-teal-200/80">
+              Enter your secret passkey to view waitlist signups &amp; trivia insights.
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4 text-left">
+          <form onSubmit={handleLogin} className="space-y-4">
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-teal-300">
-                <FiKey />
-              </div>
+              <FiKey className="absolute left-4 top-1/2 -translate-y-1/2 text-teal-300" />
               <input
                 type="password"
-                required
                 value={passkey}
                 onChange={(e) => {
                   setPasskey(e.target.value);
@@ -250,11 +449,9 @@ export default function AdminDashboard() {
 
   return (
     <main className="min-h-screen bg-[#040E14] text-white font-sans pb-16">
-      
       {/* Admin Navigation Bar */}
       <header className="bg-[#061A23] border-b border-teal-950 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          
           <div className="flex items-center gap-4">
             <Link href="/" className="flex items-center gap-2 text-white font-extrabold text-2xl tracking-tight">
               <span className="bg-[#0F766E] text-white px-2 py-0.5 rounded text-lg font-black">i</span>
@@ -262,15 +459,13 @@ export default function AdminDashboard() {
             </Link>
             <span className="text-xs bg-teal-950 text-teal-300 border border-teal-800/60 px-2.5 py-1 rounded-full font-mono font-semibold flex items-center gap-1.5">
               <FiDatabase className="text-teal-400" />
-              <span>Neon Postgres DB</span>
+              <span className="hidden sm:inline">Neon Postgres DB</span>
             </span>
           </div>
 
           <div className="flex items-center space-x-3">
-            
-            {/* Refresh Button */}
             <button
-              onClick={() => fetchWaitlistData(authenticatedKey)}
+              onClick={() => fetchAllData(authenticatedKey)}
               disabled={loading}
               className="bg-teal-950 hover:bg-teal-900 border border-teal-800 text-teal-200 p-2.5 rounded-xl transition-colors cursor-pointer"
               title="Refresh database records"
@@ -278,17 +473,36 @@ export default function AdminDashboard() {
               <FiRefreshCw className={loading ? 'animate-spin' : ''} size={18} />
             </button>
 
-            {/* 1-Click CSV Export Button */}
             <button
               onClick={handleExportCsv}
-              disabled={exporting || entries.length === 0}
+              disabled={
+                exporting ||
+                (activeTab === 'waitlist' ? entries.length === 0 : triviaEntries.length === 0)
+              }
               className="bg-[#0F766E] hover:bg-teal-600 active:bg-teal-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
             >
               <FiDownload size={16} />
-              <span>{exporting ? 'Exporting...' : 'Export to CSV / Excel'}</span>
+              <span>
+                {exporting
+                  ? 'Exporting...'
+                  : activeTab === 'trivia'
+                    ? 'Export Trivia CSV / Excel'
+                    : 'Export Waitlist CSV / Excel'}
+              </span>
             </button>
 
-            {/* Logout Button */}
+            {activeTab === 'waitlist' && (
+              <button
+                onClick={handleBulkSendEmail}
+                disabled={bulkSending || entries.length === 0}
+                className="bg-[#c41e3a] hover:bg-rose-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
+                title="Send the Christmas email to all waitlist members"
+              >
+                <FiSend className={bulkSending ? 'animate-pulse' : ''} size={15} />
+                <span>{bulkSending ? 'Sending All...' : `Bulk Send (${entries.length})`}</span>
+              </button>
+            )}
+
             <button
               onClick={handleLogout}
               className="bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800/50 text-rose-200 px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -297,173 +511,376 @@ export default function AdminDashboard() {
               <FiLogOut />
               <span className="hidden sm:inline">Logout</span>
             </button>
-
           </div>
-
         </div>
       </header>
 
-      {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
-        
-        {/* Metric Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          
-          <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
-            <div className="space-y-1">
-              <p className="text-xs uppercase tracking-wider text-teal-400 font-semibold">Total Waitlist Signups</p>
-              <p className="text-4xl font-extrabold font-mono text-white">{stats.total}</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-teal-950 border border-teal-800/80 flex items-center justify-center text-teal-300">
-              <FiUsers size={24} />
-            </div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+        {/* Status Notification Banner */}
+        {statusBanner && (
+          <div
+            className={`rounded-2xl px-4 py-3 text-sm font-semibold flex items-center justify-between border ${
+              statusBanner.type === 'success'
+                ? 'bg-emerald-950/70 border-emerald-700 text-emerald-200'
+                : 'bg-rose-950/70 border-rose-700 text-rose-200'
+            }`}
+          >
+            <span>{statusBanner.message}</span>
+            <button
+              onClick={() => setStatusBanner(null)}
+              className="text-xs underline opacity-80 hover:opacity-100 cursor-pointer ml-4"
+            >
+              Dismiss
+            </button>
           </div>
+        )}
 
-          <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
-            <div className="space-y-1">
-              <p className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Registered Today</p>
-              <p className="text-4xl font-extrabold font-mono text-emerald-300">+{stats.todayCount}</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-950/80 border border-emerald-800/80 flex items-center justify-center text-emerald-300">
-              <FiUserPlus size={24} />
-            </div>
-          </div>
-
-          <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
-            <div className="space-y-1">
-              <p className="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Referral Invites</p>
-              <p className="text-4xl font-extrabold font-mono text-cyan-300">{stats.referredCount}</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-cyan-950/80 border border-cyan-800/80 flex items-center justify-center text-cyan-300">
-              <FiShare2 size={24} />
-            </div>
-          </div>
-
+        {/* Tab Switcher */}
+        <div className="inline-flex rounded-2xl bg-[#061A23] border border-teal-900/70 p-1.5 gap-1">
+          <button
+            onClick={() => setActiveTab('waitlist')}
+            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === 'waitlist'
+                ? 'bg-[#0F766E] text-white shadow'
+                : 'text-teal-300 hover:text-white'
+            }`}
+          >
+            <FiUsers size={16} />
+            <span>Waitlist Signups</span>
+            <span className="text-xs font-mono bg-black/25 px-2 py-0.5 rounded-full">
+              {stats.total}
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveTab('trivia')}
+            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === 'trivia'
+                ? 'bg-[#c41e3a] text-white shadow'
+                : 'text-teal-300 hover:text-white'
+            }`}
+          >
+            <span>🎄</span>
+            <span>Trivia Responses</span>
+            <span className="text-xs font-mono bg-black/25 px-2 py-0.5 rounded-full">
+              {triviaStats.total}
+            </span>
+          </button>
         </div>
 
-        {/* Data Table Container */}
-        <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl shadow-xl overflow-hidden space-y-4">
-          
-          {/* Controls Bar: Search & Page Size */}
-          <div className="p-4 sm:p-6 border-b border-teal-950 flex flex-col sm:flex-row items-center justify-between gap-4">
-            
-            {/* Real-time Search Box */}
-            <div className="relative w-full sm:w-80">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-teal-400">
-                <FiSearch />
+        {/* Summary Cards */}
+        {activeTab === 'waitlist' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-xs uppercase tracking-wider text-teal-400 font-semibold">Total Waitlist Signups</p>
+                <p className="text-4xl font-extrabold font-mono text-white">{stats.total}</p>
               </div>
+              <div className="w-12 h-12 rounded-xl bg-teal-950 border border-teal-800/80 flex items-center justify-center text-teal-300">
+                <FiUsers size={24} />
+              </div>
+            </div>
+
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Registered Today</p>
+                <p className="text-4xl font-extrabold font-mono text-emerald-300">+{stats.todayCount}</p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-emerald-950/80 border border-emerald-800/80 flex items-center justify-center text-emerald-300">
+                <FiUserPlus size={24} />
+              </div>
+            </div>
+
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Referral Invites</p>
+                <p className="text-4xl font-extrabold font-mono text-cyan-300">{stats.referredCount}</p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-cyan-950/80 border border-cyan-800/80 flex items-center justify-center text-cyan-300">
+                <FiShare2 size={24} />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-xs uppercase tracking-wider text-rose-300 font-semibold">Total Players</p>
+                <p className="text-4xl font-extrabold font-mono text-white">{triviaStats.total}</p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-rose-950/60 border border-rose-800/60 flex items-center justify-center text-rose-300">
+                <FiUsers size={22} />
+              </div>
+            </div>
+
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Played Today</p>
+                <p className="text-4xl font-extrabold font-mono text-emerald-300">+{triviaStats.todayCount}</p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-emerald-950/80 border border-emerald-800/80 flex items-center justify-center text-emerald-300">
+                <FiUserPlus size={22} />
+              </div>
+            </div>
+
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-xs uppercase tracking-wider text-amber-300 font-semibold">Avg Round 1 Score</p>
+                <p className="text-4xl font-extrabold font-mono text-amber-300">{triviaStats.avgScore}<span className="text-lg text-amber-200/70">/2</span></p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-amber-950/50 border border-amber-800/60 flex items-center justify-center text-amber-300">
+                <FiAward size={22} />
+              </div>
+            </div>
+
+            <div className="bg-[#061A23] border border-teal-900/60 rounded-2xl p-6 flex items-center justify-between shadow-sm">
+              <div className="space-y-1">
+                <p className="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Linked to Waitlist</p>
+                <p className="text-4xl font-extrabold font-mono text-cyan-300">{triviaStats.linkedCount}</p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-cyan-950/80 border border-cyan-800/80 flex items-center justify-center text-cyan-300">
+                <FiLink size={22} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Table Card */}
+        <div className="bg-[#061A23] border border-teal-900/60 rounded-3xl overflow-hidden shadow-lg">
+          {/* Search & Page Size Bar */}
+          <div className="p-4 sm:p-6 border-b border-teal-950 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+            <div className="relative flex-1 max-w-md">
+              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-teal-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search name, email, ref code..."
-                className="w-full h-10 pl-10 pr-4 bg-teal-950/60 border border-teal-900 rounded-xl text-xs sm:text-sm text-white placeholder-teal-500 focus:border-teal-400 focus:outline-none"
+                placeholder={
+                  activeTab === 'trivia'
+                    ? 'Search players, answers, or ref codes...'
+                    : 'Search name, email, or referral code...'
+                }
+                className="w-full h-11 pl-10 pr-4 bg-teal-950/70 border border-teal-800/70 rounded-xl text-sm text-white placeholder-teal-400/60 focus:outline-none focus:border-teal-400"
               />
             </div>
 
-            {/* Page Size & Stats Summary */}
-            <div className="flex items-center space-x-4 w-full sm:w-auto justify-between sm:justify-end text-xs text-teal-300">
-              <span>
-                Showing <strong>{filteredEntries.length}</strong> {filteredEntries.length === 1 ? 'entry' : 'entries'}
-              </span>
-
-              <div className="flex items-center gap-2">
-                <label className="text-teal-400">Rows per page:</label>
-                <select
-                  value={pageSize}
-                  onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="bg-teal-950 border border-teal-900 text-teal-200 text-xs rounded-lg px-2.5 py-1 focus:outline-none"
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+            <div className="flex items-center gap-2 text-xs text-teal-300">
+              <span>Rows per page:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="bg-teal-950 border border-teal-800 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none"
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
             </div>
-
           </div>
 
-          {/* Responsive Table */}
+          {/* Data Table */}
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm text-teal-100">
-              <thead className="bg-teal-950/80 text-teal-300 uppercase tracking-wider text-[11px] border-b border-teal-900">
-                <tr>
-                  <th className="py-3.5 px-4 font-bold">Rank / ID</th>
-                  <th className="py-3.5 px-4 font-bold">Full Name</th>
-                  <th className="py-3.5 px-4 font-bold">Email Address</th>
-                  <th className="py-3.5 px-4 font-bold">Referral Code</th>
-                  <th className="py-3.5 px-4 font-bold">Referred By</th>
-                  <th className="py-3.5 px-4 font-bold">Joined Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-teal-950/60 font-sans">
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-teal-400">
-                      <FiRefreshCw className="animate-spin text-2xl mx-auto mb-2" />
-                      <span>Loading waitlist data from database...</span>
-                    </td>
+            {activeTab === 'waitlist' ? (
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="bg-teal-950/60 text-teal-300 text-xs uppercase tracking-wider border-b border-teal-900">
+                    <th className="py-3.5 px-4">Rank</th>
+                    <th className="py-3.5 px-4">Name</th>
+                    <th className="py-3.5 px-4">Email</th>
+                    <th className="py-3.5 px-4">Referral Code</th>
+                    <th className="py-3.5 px-4">Referred By</th>
+                    <th className="py-3.5 px-4">Joined Date</th>
+                    <th className="py-3.5 px-4 text-right">Actions</th>
                   </tr>
-                ) : paginatedEntries.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-teal-400 font-medium">
-                      No waitlist entries found matching your search.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedEntries.map((item, idx) => {
-                    const globalRank = entries.findIndex((e) => e.id === item.id) + 1;
-                    const dateFormatted = item.createdAt
-                      ? new Date(item.createdAt).toLocaleString(undefined, {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                        })
-                      : 'N/A';
-
-                    return (
-                      <tr key={item.id} className="hover:bg-teal-950/40 transition-colors group">
-                        <td className="py-3.5 px-4 font-mono text-teal-400 font-bold">
-                          #{globalRank > 0 ? globalRank : item.id}
-                        </td>
-                        <td className="py-3.5 px-4 font-semibold text-white">
-                          {item.name}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-teal-200">
-                          <div className="flex items-center gap-2">
-                            <span>{item.email}</span>
-                            <button
-                              onClick={() => copyToClipboard(item.email, `email-${item.id}`)}
-                              className="opacity-0 group-hover:opacity-100 text-teal-400 hover:text-white transition-opacity p-1"
-                              title="Copy email"
-                            >
-                              {copiedId === `email-${item.id}` ? <FiCheck className="text-emerald-400" /> : <FiCopy />}
-                            </button>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span className="bg-teal-950 border border-teal-800 text-teal-200 font-mono px-2.5 py-1 rounded text-xs">
-                            {item.referralCode}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-teal-300">
-                          {item.referredBy ? (
-                            <span className="bg-cyan-950/80 border border-cyan-800 text-cyan-200 font-mono px-2 py-0.5 rounded text-[11px]">
-                              {item.referredBy}
+                </thead>
+                <tbody className="divide-y divide-teal-950/80">
+                  {paginatedWaitlist.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-teal-400 text-sm">
+                        {loading ? 'Loading records...' : 'No matching waitlist records found.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedWaitlist.map((item) => {
+                      const globalRank = entries.length - entries.findIndex((e) => e.id === item.id);
+                      const dateFormatted = new Date(item.createdAt).toLocaleString();
+                      const isSending = sendingId === item.id;
+                      const isSent = sentIds.includes(item.id);
+                      const isDeleting = deletingId === item.id;
+                      return (
+                        <tr key={item.id} className="hover:bg-teal-950/40 transition-colors group">
+                          <td className="py-3.5 px-4 font-mono text-teal-400 font-bold">
+                            #{globalRank > 0 ? globalRank : item.id}
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-white">{item.name}</td>
+                          <td className="py-3.5 px-4 font-mono text-teal-200">
+                            <div className="flex items-center gap-2">
+                              <span>{item.email}</span>
+                              <button
+                                onClick={() => copyToClipboard(item.email, `email-${item.id}`)}
+                                className="opacity-0 group-hover:opacity-100 text-teal-400 hover:text-white transition-opacity p-1"
+                                title="Copy email"
+                              >
+                                {copiedId === `email-${item.id}` ? (
+                                  <FiCheck className="text-emerald-400" />
+                                ) : (
+                                  <FiCopy />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span className="bg-teal-950 border border-teal-800 text-teal-200 font-mono px-2.5 py-1 rounded text-xs">
+                              {item.referralCode}
                             </span>
-                          ) : (
-                            <span className="text-teal-500 italic">Direct</span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-xs text-teal-300/80 whitespace-nowrap">
-                          {dateFormatted}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                          </td>
+                          <td className="py-3.5 px-4 text-teal-300">
+                            {item.referredBy ? (
+                              <span className="bg-cyan-950/80 border border-cyan-800 text-cyan-200 font-mono px-2 py-0.5 rounded text-[11px]">
+                                {item.referredBy}
+                              </span>
+                            ) : (
+                              <span className="text-teal-500 italic">Direct</span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-xs text-teal-300/80 whitespace-nowrap">
+                            {dateFormatted}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                onClick={() => handleSendSingleEmail(item)}
+                                disabled={isSending || bulkSending}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                  isSent
+                                    ? 'bg-emerald-950/80 border-emerald-700 text-emerald-300'
+                                    : 'bg-teal-950 hover:bg-teal-800 border-teal-700 text-teal-200'
+                                }`}
+                                title="Send Christmas email to this user"
+                              >
+                                {isSending ? (
+                                  <FiRefreshCw className="animate-spin" size={13} />
+                                ) : isSent ? (
+                                  <FiCheck size={13} />
+                                ) : (
+                                  <FiMail size={13} />
+                                )}
+                                <span>{isSending ? 'Sending...' : isSent ? 'Sent' : 'Send'}</span>
+                              </button>
+                              <button
+                                onClick={() => handleDeleteWaitlist(item)}
+                                disabled={isDeleting || bulkSending}
+                                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-800 border border-rose-800/60 text-rose-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                                title="Delete waitlist entry"
+                              >
+                                {isDeleting ? (
+                                  <FiRefreshCw className="animate-spin" size={14} />
+                                ) : (
+                                  <FiTrash2 size={14} />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            ) : (
+              <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr className="bg-teal-950/60 text-teal-300 text-[11px] uppercase tracking-wider border-b border-teal-900">
+                    <th className="py-3.5 px-4">Player</th>
+                    <th className="py-3.5 px-4">R1 Score</th>
+                    <th className="py-3.5 px-4">Biggest Challenge</th>
+                    <th className="py-3.5 px-4">Typical Action</th>
+                    <th className="py-3.5 px-4">Most Valuable Service</th>
+                    <th className="py-3.5 px-4">Hesitation</th>
+                    <th className="py-3.5 px-4">Submitted</th>
+                    <th className="py-3.5 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-teal-950/80">
+                  {paginatedTrivia.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center text-teal-400 text-sm">
+                        {loading ? 'Loading trivia responses...' : 'No trivia responses yet.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedTrivia.map((item) => {
+                      const dateFormatted = new Date(item.createdAt).toLocaleString();
+                      const isDeleting = deletingId === item.id;
+                      return (
+                        <tr key={item.id} className="hover:bg-teal-950/40 transition-colors align-top">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="font-semibold text-white">
+                              {item.playerName || 'Anonymous'}
+                            </div>
+                            {item.playerEmail && (
+                              <div className="text-[11px] font-mono text-teal-300">{item.playerEmail}</div>
+                            )}
+                            {item.referralCode && (
+                              <span className="mt-1 inline-block bg-teal-950 border border-teal-800 text-teal-200 font-mono px-1.5 py-0.5 rounded text-[10px]">
+                                {item.referralCode}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span
+                              className={`inline-block font-mono font-bold px-2.5 py-1 rounded-full text-xs border ${
+                                item.r1Score === 2
+                                  ? 'bg-emerald-950/80 border-emerald-700 text-emerald-300'
+                                  : 'bg-amber-950/60 border-amber-700 text-amber-300'
+                              }`}
+                            >
+                              {item.r1Score}/2
+                            </span>
+                            <div className="text-[10px] text-slate-400 mt-1">
+                              Q1: {item.r1q1Answer} · Q2: {item.r1q2Answer}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-200 min-w-[170px]">
+                            {item.r2q1Challenge}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-200 min-w-[170px]">
+                            <div>{item.r2q2Action}</div>
+                            {item.r2q2Other && (
+                              <div className="text-[11px] text-amber-200 mt-1 italic">
+                                &ldquo;{item.r2q2Other}&rdquo;
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-200 min-w-[180px]">
+                            {item.r2q3Value}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-200 min-w-[170px]">
+                            {item.r2q4Hesitation}
+                          </td>
+                          <td className="py-3.5 px-4 text-[11px] text-teal-300/80 whitespace-nowrap">
+                            {dateFormatted}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                            <button
+                              onClick={() => handleDeleteTrivia(item)}
+                              disabled={isDeleting}
+                              className="inline-flex items-center justify-center p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-800 border border-rose-800/60 text-rose-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                              title="Delete trivia response"
+                            >
+                              {isDeleting ? (
+                                <FiRefreshCw className="animate-spin" size={14} />
+                              ) : (
+                                <FiTrash2 size={14} />
+                              )}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            )}
           </div>
 
           {/* Pagination Controls Bar */}
@@ -471,21 +888,20 @@ export default function AdminDashboard() {
             <div>
               Showing items{' '}
               <strong className="text-white">
-                {filteredEntries.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}
+                {activeListLength === 0 ? 0 : (currentPage - 1) * pageSize + 1}
               </strong>{' '}
               to{' '}
               <strong className="text-white">
-                {Math.min(currentPage * pageSize, filteredEntries.length)}
+                {Math.min(currentPage * pageSize, activeListLength)}
               </strong>{' '}
-              of <strong className="text-white">{filteredEntries.length}</strong>
+              of <strong className="text-white">{activeListLength}</strong>
             </div>
 
-            {/* Page Buttons */}
             <div className="flex items-center space-x-1.5">
               <button
                 onClick={() => setCurrentPage(1)}
                 disabled={currentPage === 1}
-                className="p-2 rounded-lg bg-teal-950 border border-teal-900 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-900 transition-colors"
+                className="p-2 rounded-lg bg-teal-950 border border-teal-900 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-900 transition-colors cursor-pointer"
                 title="First Page"
               >
                 <FiChevronsLeft size={16} />
@@ -493,7 +909,7 @@ export default function AdminDashboard() {
               <button
                 onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                 disabled={currentPage === 1}
-                className="p-2 rounded-lg bg-teal-950 border border-teal-900 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-900 transition-colors"
+                className="p-2 rounded-lg bg-teal-950 border border-teal-900 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-900 transition-colors cursor-pointer"
                 title="Previous Page"
               >
                 <FiChevronLeft size={16} />
@@ -506,7 +922,7 @@ export default function AdminDashboard() {
               <button
                 onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                 disabled={currentPage >= totalPages}
-                className="p-2 rounded-lg bg-teal-950 border border-teal-900 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-900 transition-colors"
+                className="p-2 rounded-lg bg-teal-950 border border-teal-900 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-900 transition-colors cursor-pointer"
                 title="Next Page"
               >
                 <FiChevronRight size={16} />
@@ -514,16 +930,14 @@ export default function AdminDashboard() {
               <button
                 onClick={() => setCurrentPage(totalPages)}
                 disabled={currentPage >= totalPages}
-                className="p-2 rounded-lg bg-teal-950 border border-teal-900 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-900 transition-colors"
+                className="p-2 rounded-lg bg-teal-950 border border-teal-900 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-900 transition-colors cursor-pointer"
                 title="Last Page"
               >
                 <FiChevronsRight size={16} />
               </button>
             </div>
           </div>
-
         </div>
-
       </div>
     </main>
   );
