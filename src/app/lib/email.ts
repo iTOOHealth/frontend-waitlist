@@ -29,29 +29,7 @@ function getBannerAttachment() {
   }
 }
 
-export const sendWelcomeEmail = async ({
-  name,
-  email,
-  position,
-  referralCode,
-  origin,
-}: {
-  name: string;
-  email: string;
-  position: number;
-  referralCode: string;
-  origin?: string;
-}): Promise<{ success: boolean; id?: string; error?: string }> => {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim();
-  if (!apiKey || !fromEmail) {
-    console.error('Missing Credentials');
-    return { success: false, error: 'Missing RESEND_API_KEY or RESEND_FROM_EMAIL' };
-  }
-
-  const safeName = escapeHtml(name);
-  const safeCode = escapeHtml(referralCode);
-
+function resolveBaseUrl(origin?: string): { baseUrl: string; isLocalhost: boolean } {
   const rawSiteUrl =
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
     process.env.URL?.trim() ||
@@ -60,23 +38,26 @@ export const sendWelcomeEmail = async ({
     '';
   const baseUrl = (rawSiteUrl || 'http://localhost:3000').replace(/\/$/, '');
   const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(baseUrl);
+  return { baseUrl, isLocalhost };
+}
 
-  // Only load hosted banner URL on a public domain; inline CID works everywhere including local tests
-  const bannerAttachment = isLocalhost ? getBannerAttachment() : null;
-  const bannerSrc = isLocalhost
-    ? bannerAttachment
-      ? 'cid:christmas-banner'
-      : ''
-    : `${baseUrl}/images/christmas-banner.gif`;
+function buildWelcomeEmailHtml({
+  name,
+  position,
+  referralCode,
+  bannerSrc,
+  triviaUrl,
+}: {
+  name: string;
+  position: number;
+  referralCode: string;
+  bannerSrc: string;
+  triviaUrl: string;
+}): string {
+  const safeName = escapeHtml(name);
+  const safeCode = escapeHtml(referralCode);
 
-  const triviaUrl = `${baseUrl}/trivia?ref=${encodeURIComponent(referralCode)}`;
-
-  const { data, error } = await resend.emails.send({
-    from: fromEmail,
-    to: email.trim(),
-    subject: 'A little Christmas gift from iTOO 🎄',
-    attachments: bannerAttachment ? [bannerAttachment] : undefined,
-    html: `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -204,7 +185,7 @@ export const sendWelcomeEmail = async ({
                 We've put together a fun little <strong>eye-health trivia game</strong>. It's a chance to test what you know, learn something new, and share a few thoughts that could help us shape the future of eye care. No pressure, no exams &mdash; just a little fun with a meaningful purpose.
               </p>
 
-              <!-- Trivia CTA Button (will be linked to the live trivia route in step 2) -->
+              <!-- Trivia CTA Button -->
               <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 auto 26px auto;">
                 <tr>
                   <td align="center" style="border-radius: 999px; background-color: #c41e3a;">
@@ -241,7 +222,44 @@ export const sendWelcomeEmail = async ({
   </table>
 
 </body>
-</html>`,
+</html>`;
+}
+
+export const sendWelcomeEmail = async ({
+  name,
+  email,
+  position,
+  referralCode,
+  origin,
+}: {
+  name: string;
+  email: string;
+  position: number;
+  referralCode: string;
+  origin?: string;
+}): Promise<{ success: boolean; id?: string; error?: string }> => {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim();
+  if (!apiKey || !fromEmail) {
+    console.error('Missing Credentials');
+    return { success: false, error: 'Missing RESEND_API_KEY or RESEND_FROM_EMAIL' };
+  }
+
+  const { baseUrl, isLocalhost } = resolveBaseUrl(origin);
+  const bannerAttachment = isLocalhost ? getBannerAttachment() : null;
+  const bannerSrc = isLocalhost
+    ? bannerAttachment
+      ? 'cid:christmas-banner'
+      : ''
+    : `${baseUrl}/images/christmas-banner.gif`;
+  const triviaUrl = `${baseUrl}/trivia?ref=${encodeURIComponent(referralCode)}`;
+
+  const { data, error } = await resend.emails.send({
+    from: fromEmail,
+    to: email.trim(),
+    subject: 'A little Christmas gift from iTOO 🎄',
+    attachments: bannerAttachment ? [bannerAttachment] : undefined,
+    html: buildWelcomeEmailHtml({ name, position, referralCode, bannerSrc, triviaUrl }),
   });
 
   if (error) {
@@ -251,4 +269,93 @@ export const sendWelcomeEmail = async ({
 
   console.log('Resend email sent:', { id: data?.id, to: email.trim(), from: fromEmail });
   return { success: true, id: data?.id };
+};
+
+export interface BatchRecipient {
+  name: string;
+  email: string;
+  position: number;
+  referralCode: string;
+}
+
+/**
+ * Sends welcome emails in batches of up to 100 using Resend's Batch API.
+ * Avoids serverless timeouts and per-request rate limits.
+ * Note: Resend's Batch API does not support attachments, so hosted banner URL is used on public domains.
+ */
+export const sendWelcomeEmailsBatch = async (
+  recipients: BatchRecipient[],
+  origin?: string
+): Promise<{
+  total: number;
+  sent: number;
+  failed: number;
+  errors: Array<{ email: string; error: string }>;
+}> => {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim();
+  if (!apiKey || !fromEmail) {
+    return {
+      total: recipients.length,
+      sent: 0,
+      failed: recipients.length,
+      errors: [{ email: 'ALL', error: 'Missing RESEND_API_KEY or RESEND_FROM_EMAIL' }],
+    };
+  }
+
+  const { baseUrl, isLocalhost } = resolveBaseUrl(origin);
+  const bannerSrc = isLocalhost ? '' : `${baseUrl}/images/christmas-banner.gif`;
+
+  const BATCH_SIZE = 100;
+  let sent = 0;
+  let failed = 0;
+  const errors: Array<{ email: string; error: string }> = [];
+
+  for (let start = 0; start < recipients.length; start += BATCH_SIZE) {
+    const chunk = recipients.slice(start, start + BATCH_SIZE);
+    const payload = chunk.map((user) => ({
+      from: fromEmail,
+      to: user.email.trim(),
+      subject: 'A little Christmas gift from iTOO 🎄',
+      html: buildWelcomeEmailHtml({
+        name: user.name,
+        position: user.position,
+        referralCode: user.referralCode,
+        bannerSrc,
+        triviaUrl: `${baseUrl}/trivia?ref=${encodeURIComponent(user.referralCode)}`,
+      }),
+    }));
+
+    const { data, error } = await resend.batch.send(payload, {
+      batchValidation: 'permissive',
+    });
+
+    if (error) {
+      console.error('Resend batch error:', error);
+      failed += chunk.length;
+      errors.push({
+        email: `batch ${Math.floor(start / BATCH_SIZE) + 1}`,
+        error: error.message || 'Resend batch API error',
+      });
+    } else {
+      const batchErrors = (data as { errors?: Array<{ index: number; message: string }> } | null)?.errors || [];
+      const failedIndices = new Set(batchErrors.map((e) => e.index));
+      sent += chunk.length - failedIndices.size;
+      failed += failedIndices.size;
+      for (const be of batchErrors) {
+        const recipient = chunk[be.index];
+        errors.push({
+          email: recipient?.email || `index ${be.index}`,
+          error: be.message || 'Failed in batch',
+        });
+      }
+    }
+
+    // Small pause between 100-email chunks to stay well under Resend rate limits
+    if (start + BATCH_SIZE < recipients.length) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+  }
+
+  return { total: recipients.length, sent, failed, errors };
 };

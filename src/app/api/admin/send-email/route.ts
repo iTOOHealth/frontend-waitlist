@@ -2,16 +2,12 @@ import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { waitlist } from '@/db/schema';
 import { asc, eq, sql } from 'drizzle-orm';
-import { sendWelcomeEmail } from '@/app/lib/email';
+import { sendWelcomeEmail, sendWelcomeEmailsBatch } from '@/app/lib/email';
 
 function isAuthorized(request: Request): boolean {
   const adminKey = request.headers.get('x-admin-key');
   const secretKey = process.env.ADMIN_SECRET_KEY || 'itoo_admin_secret_2026';
   return Boolean(adminKey && adminKey === secretKey);
-}
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function getRequestOrigin(request: Request): string {
@@ -81,56 +77,25 @@ export async function POST(request: Request) {
       });
     }
 
-    // Bulk send to all waitlist users (chronological order so ranks are exact)
+    // Bulk send to all waitlist users using Resend's Batch API (up to 100 emails per request)
     if (sendAll === true) {
       const users = await db
         .select()
         .from(waitlist)
         .orderBy(asc(waitlist.id));
 
-      let sent = 0;
-      let failed = 0;
-      const errors: Array<{ email: string; error: string }> = [];
+      const recipients = users.map((user, i) => ({
+        name: user.name,
+        email: user.email,
+        position: i + 1,
+        referralCode: user.referralCode,
+      }));
 
-      for (let i = 0; i < users.length; i++) {
-        const user = users[i];
-        const position = i + 1;
-
-        try {
-          const result = await sendWelcomeEmail({
-            name: user.name,
-            email: user.email,
-            position,
-            referralCode: user.referralCode,
-            origin: requestOrigin,
-          });
-
-          if (result.success) {
-            sent += 1;
-          } else {
-            failed += 1;
-            errors.push({ email: user.email, error: result.error || 'Unknown error' });
-          }
-        } catch (err) {
-          failed += 1;
-          errors.push({
-            email: user.email,
-            error: err instanceof Error ? err.message : 'Send failed',
-          });
-        }
-
-        // Small pause between sends to respect Resend rate limits (~4 emails/sec)
-        if (i < users.length - 1) {
-          await sleep(250);
-        }
-      }
+      const result = await sendWelcomeEmailsBatch(recipients, requestOrigin);
 
       return NextResponse.json({
         success: true,
-        total: users.length,
-        sent,
-        failed,
-        errors,
+        ...result,
       });
     }
 
