@@ -318,14 +318,35 @@ export default function AdminDashboard() {
         },
         body: JSON.stringify({ sendAll: true }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {
+        success?: boolean;
+        error?: string;
+        total?: number;
+        sent?: number;
+        failed?: number;
+        errors?: Array<{ email: string; error: string }>;
+      } = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        setStatusBanner({
+          type: 'error',
+          message: `Server returned status ${res.status} (non-JSON response). Check Netlify function logs.`,
+        });
+        return;
+      }
+
       if (!res.ok || !data.success) {
         setStatusBanner({ type: 'error', message: data.error || 'Bulk email send failed.' });
       } else {
+        const firstError = data.errors?.[0]
+          ? ` — e.g. ${data.errors[0].email}: ${data.errors[0].error}`
+          : '';
         const failedText =
-          data.failed > 0 ? ` (${data.failed} failed — check server logs)` : '';
+          (data.failed ?? 0) > 0 ? ` (${data.failed} failed${firstError})` : '';
         setStatusBanner({
-          type: data.failed > 0 ? 'error' : 'success',
+          type: (data.failed ?? 0) > 0 ? 'error' : 'success',
           message: `🎄 Bulk send complete: ${data.sent} / ${data.total} emails sent!${failedText}`,
         });
       }
