@@ -291,7 +291,7 @@ export default function AdminDashboard() {
         setStatusBanner({ type: 'error', message: data.error || `Failed to send email to ${item.email}.` });
       } else {
         setSentIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
-        setStatusBanner({ type: 'success', message: `Christmas email sent to ${item.email}!` });
+        setStatusBanner({ type: 'success', message: `New Year email sent to ${item.email}!` });
       }
     } catch {
       setStatusBanner({ type: 'error', message: `Network error sending email to ${item.email}.` });
@@ -303,7 +303,7 @@ export default function AdminDashboard() {
   const handleBulkSendEmail = async () => {
     if (!authenticatedKey || entries.length === 0) return;
     const confirmed = window.confirm(
-      `🎄 Send the Christmas email to ALL ${entries.length} waitlist member(s)?\n\nPlease double-check that you deleted any test emails first.`
+      `Send the New Year email to ALL ${entries.length} waitlist member(s)?\n\nPlease double-check that you deleted any test emails first.`
     );
     if (!confirmed) return;
 
@@ -347,7 +347,7 @@ export default function AdminDashboard() {
           (data.failed ?? 0) > 0 ? ` (${data.failed} failed${firstError})` : '';
         setStatusBanner({
           type: (data.failed ?? 0) > 0 ? 'error' : 'success',
-          message: `🎄 Bulk send complete: ${data.sent} / ${data.total} emails sent!${failedText}`,
+          message: `Bulk send complete: ${data.sent} / ${data.total} emails sent!${failedText}`,
         });
       }
     } catch {
@@ -539,7 +539,7 @@ export default function AdminDashboard() {
                 onClick={handleBulkSendEmail}
                 disabled={bulkSending || entries.length === 0}
                 className="flex-1 sm:flex-none justify-center bg-[#c41e3a] hover:bg-rose-700 text-white font-bold px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
-                title="Send the Christmas email to all waitlist members"
+                title="Send the New Year email to all waitlist members"
               >
                 <FiSend className={bulkSending ? 'animate-pulse' : ''} size={14} />
                 <span>{bulkSending ? 'Sending...' : `Bulk Send (${entries.length})`}</span>
@@ -975,7 +975,7 @@ export default function AdminDashboard() {
                                     ? 'bg-emerald-950/80 border-emerald-700 text-emerald-300'
                                     : 'bg-teal-950 hover:bg-teal-800 border-teal-700 text-teal-200'
                                 }`}
-                                title="Send Christmas email to this user"
+                                title="Send New Year email to this user"
                               >
                                 {isSending ? (
                                   <FiRefreshCw className="animate-spin" size={13} />
